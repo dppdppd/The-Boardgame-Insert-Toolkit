@@ -1,6 +1,6 @@
 /*
  * The Boardgame Insert Toolkit - Library File
- * Version: 4.18.0
+ * Version: 4.18.1
  *
  * A parametric system for creating custom board game inserts and organizers
  * https://github.com/dppdppd/The-Boardgame-Insert-Toolkit
@@ -49,7 +49,7 @@
 
 
 // Version information
-VERSION = "4.18.0";
+VERSION = "4.18.1";
 COPYRIGHT_INFO = "\tThe Boardgame Insert Toolkit\n\thttps://github.com/dppdppd/The-Boardgame-Insert-Toolkit\n\n\tCopyright 2020 Ido Magal\n\tCreative Commons - Attribution - Non-Commercial - Share Alike.\n\thttps://creativecommons.org/licenses/by-nc-sa/4.0/legalcode";
 
 // Resolution settings
@@ -8655,6 +8655,9 @@ module MakeBox( box )
             cap_left = x_idx > 0 ? __partition_chamfer_cap( k_x ) : c;
             cap_right = x_idx < __compartments_num( k_x ) - 1 ? __partition_chamfer_cap( k_x ) : c;
 
+            // Extend the cutter past the clipped vertical corner. A single
+            // epsilon can strand a tetrahedron at the high end of a ramp.
+            corner_overlap = tilted ? 4 * eps : eps;
             module MakeTopCornerChamfer( cap_x, cap_y )
             {
                 if ( cap_x > 0 && cap_y > 0 )
@@ -8663,7 +8666,7 @@ module MakeBox( box )
                     {
                         translate([ 0, 0, top_z - eps ])
                             linear_extrude( 2*eps )
-                                polygon([ [0, 0], [cap_x + eps, 0], [0, cap_y + eps] ]);
+                                polygon([ [0, 0], [cap_x + corner_overlap, 0], [0, cap_y + corner_overlap] ]);
 
                         translate([ cap_x, 0, top_z - cap_x - eps ])
                             cube([ eps, eps, eps ]);
@@ -8886,7 +8889,10 @@ module MakeBox( box )
                             translate( [ __label_offset( label )[k_x], __label_offset( label )[k_y], 0])
                                 resize( [ width, 0, 0], auto=true)
                                     translate([0,0,-__label_depth( label )])
-                                        linear_extrude( height =  __label_depth( label ) )
+                                        // Clear the sloped face without increasing the depth of a separate text part.
+                                        linear_extrude( height = __label_depth( label ) +
+                                            ( tilted && __label_placement_is_center( label ) &&
+                                              !m_is_component_print_group_labels ? HULL_EPSILON : 0 ) )
                                             if ( __is_text( label ) )
                                             {
                                                 text(text = str( __label_text( label, x, label_y_reverse) ),

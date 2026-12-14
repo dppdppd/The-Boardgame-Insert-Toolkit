@@ -491,7 +491,7 @@ e.g. `[ FTR_CUTOUT_CORNERS_4B, [ t, t, f, f ] ]`
 
 For a card shoe, use `[FTR_COMPARTMENT_SIZE_XYZ, [65, 90, 60]]` and `[FTR_TILT_XY, [0, 30]]` in a rectangular `BOX_FEATURE`. The floor rises 90 × tan(30°) ≈ 51.96 mm toward the back, leaving 8.04 mm of depth there. The walls stay vertical. Check that the shallow end still retains the contents.
 
-The two angles are in degrees along local X and Y. A negative angle reverses the rise. The supplied depth is the deepest point, and the sum of the two rises must be less than that depth. Each repeated compartment has its own slope. Center labels follow the floor. The default `[0, 0]` leaves it flat.
+The two angles are in degrees along local X and Y. A negative angle reverses the rise. The supplied depth is the deepest point, and the sum of the two rises must be less than that depth. Each repeated compartment has its own slope. Center labels follow the floor, as shown in the [card shoe fixture](tests/v4/scad/test_tilt_card_shoe.scad). The default `[0, 0]` leaves it flat.
 
 Use a continuous rectangular floor without a pedestal, bottom cutouts, divider slots or wall shear. Unsupported combinations and invalid angles skip the tilt and issue a diagnostic when validation is enabled.
 
