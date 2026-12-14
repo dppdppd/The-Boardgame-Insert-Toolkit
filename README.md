@@ -487,6 +487,14 @@ BIT centers a separate grid of complete openings in each compartment. This setti
 Value is expected to be an array of 4 bools, and determines whether finger cutouts are to be added to the compartments on the corners. The values represent [front-left, back-right, back-left, front-right ].  
 e.g. `[ FTR_CUTOUT_CORNERS_4B, [ t, t, f, f ] ]`
 
+#### `FTR_TILT_XY`
+
+For a card shoe, use `[FTR_COMPARTMENT_SIZE_XYZ, [65, 90, 60]]` and `[FTR_TILT_XY, [0, 30]]` in a rectangular `BOX_FEATURE`. The floor rises 90 × tan(30°) ≈ 51.96 mm toward the back, leaving 8.04 mm of depth there. The walls stay vertical. Check that the shallow end still retains the contents.
+
+The two angles are in degrees along local X and Y. A negative angle reverses the rise. The supplied depth is the deepest point, and the sum of the two rises must be less than that depth. Each repeated compartment has its own slope. Center labels follow the floor. The default `[0, 0]` leaves it flat.
+
+Use a continuous rectangular floor without a pedestal, bottom cutouts, divider slots or wall shear. Unsupported combinations and invalid angles skip the tilt and issue a diagnostic when validation is enabled.
+
 #### `FTR_SHEAR`
 Value is expected to be an array of 2 numbers, and determines the degrees to which the component should be sheared in the direction of width and depth. The shearing pivots around the center of the component. 
 e.g. `[ FTR_SHEAR, [ 45, 0 ] ]`

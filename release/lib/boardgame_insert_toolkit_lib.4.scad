@@ -1,6 +1,6 @@
 /*
  * The Boardgame Insert Toolkit - Library File
- * Version: 4.17.0
+ * Version: 4.18.0
  *
  * A parametric system for creating custom board game inserts and organizers
  * https://github.com/dppdppd/The-Boardgame-Insert-Toolkit
@@ -49,7 +49,7 @@
 
 
 // Version information
-VERSION = "4.17.0";
+VERSION = "4.18.0";
 COPYRIGHT_INFO = "\tThe Boardgame Insert Toolkit\n\thttps://github.com/dppdppd/The-Boardgame-Insert-Toolkit\n\n\tCopyright 2020 Ido Magal\n\tCreative Commons - Attribution - Non-Commercial - Share Alike.\n\thttps://creativecommons.org/licenses/by-nc-sa/4.0/legalcode";
 
 // Resolution settings
@@ -247,6 +247,7 @@ FTR_CUTOUT_DEPTH_MAX = "cutout_depth_max"; // Maximum absolute cutout depth in m
 DIV_RAIL_SIZE_XYZ = "div_rail_size";    // [thickness, width, height|MAX] for box-side divider rails
 DIV_NO_RAILS_B = "div_no_rails_b";      // true = omit box-side divider rails
 FTR_SHEAR = "shear";
+FTR_TILT_XY = "tilt_xy"; // Floor angles in degrees, rising along local +X and +Y
 FTR_FILLET_RADIUS = "fillet_radius";
 FTR_PEDESTAL_BASE_B = "push_base";
 
@@ -1105,7 +1106,7 @@ __VALID_COMPONENT_KEYS = [
     FTR_CUTOUT_HEIGHT_PCT, FTR_CUTOUT_DEPTH_PCT, FTR_CUTOUT_WIDTH_PCT,
     FTR_CUTOUT_BOTTOM_B, FTR_CUTOUT_BOTTOM_PCT, FTR_CUTOUT_BOTTOM_PATTERN, FTR_CUTOUT_TYPE,
     FTR_CUTOUT_DEPTH_MAX,
-    FTR_SHEAR, FTR_FILLET_RADIUS, FTR_PEDESTAL_BASE_B, CHAMFER_N,
+    FTR_SHEAR, FTR_TILT_XY, FTR_FILLET_RADIUS, FTR_PEDESTAL_BASE_B, CHAMFER_N,
     ENABLED_B, DEBUG_B, LABEL, FTR_DIVIDERS, BOX_FEATURE, FEATURE_GROUP, FEATURE_COPY, ROTATION, POSITION_XY
 ];
 
@@ -1264,6 +1265,7 @@ function __key_display_name( key ) =
     key == FTR_CUTOUT_TYPE ? "FTR_CUTOUT_TYPE" :
     key == FTR_CUTOUT_DEPTH_MAX ? "FTR_CUTOUT_DEPTH_MAX" :
     key == FTR_DIVIDERS ? "FTR_DIVIDERS" :
+    key == FTR_TILT_XY ? "FTR_TILT_XY" :
     key == FTR_SHEAR ? "FTR_SHEAR" :
     key == FTR_FILLET_RADIUS ? "FTR_FILLET_RADIUS" :
     key == FTR_PEDESTAL_BASE_B ? "FTR_PEDESTAL_BASE_B" :
@@ -1524,6 +1526,21 @@ function __component_has_corner_cutouts( comp ) =
     __all_bool_4( corners ) &&
     ( corners[ k_front_left ] || corners[ k_back_right ] ||
       corners[ k_back_left ] || corners[ k_front_right ] );
+
+// A tilt keeps the deepest corner at the original floor. The sum of both
+// axis rises must leave usable depth at the diagonally opposite corner.
+function __floor_tilt_error( comp, tilt ) =
+    tilt == [0, 0] ? "" :
+    !__all_num_list( tilt, 2 ) ? "expected two angles in degrees" :
+    max( abs( tilt[0] ), abs( tilt[1] ) ) >= 90 ? "angles must be strictly between -90 and 90 degrees" :
+    __component_shape_name( comp ) != SQUARE ? "requires a rectangular compartment" :
+    __value( comp, FTR_PEDESTAL_BASE_B ) || __component_has_bottom_cutout( comp ) ||
+    __component_has_divider_slots( comp ) || __value( comp, FTR_SHEAR, [0, 0] ) != [0, 0] ?
+        "requires a continuous floor without pedestal, bottom cutout, dividers or wall shear" :
+    let( size = __cmp_auto_compartment_size( comp ) )
+    !__all_num_list( size, 3 ) ? "requires numeric compartment dimensions" :
+    size[0]*abs(tan(tilt[0])) + size[1]*abs(tan(tilt[1])) >= size[2] ?
+        "floor rise must be less than compartment depth" : "";
 
 function __component_has_bottom_cutout( comp ) =
     let(
@@ -2248,6 +2265,11 @@ module __ValidateComponentTypes( table, ctx )
     v_cdm = __value( table, FTR_CUTOUT_DEPTH_MAX, default = false );
     if ( v_cdm != false && !is_num( v_cdm ) )
         __TypeMsg( FTR_CUTOUT_DEPTH_MAX, ctx, "number (mm)", v_cdm );
+
+    tilt = __value( table, FTR_TILT_XY, [0, 0] );
+    tilt_error = __floor_tilt_error( table, tilt );
+    if ( tilt_error != "" )
+        __PhysicalMsg( ctx, str( tilt_error, ". Tilt skipped." ), [ FTR_TILT_XY ] );
 
     v_shear = __value( table, FTR_SHEAR, default = false );
     if ( v_shear != false && !__all_num_list( v_shear, 2 ) )
@@ -7104,6 +7126,42 @@ module MakeBox( box )
                 cut_height ]);
         }
 
+        floor_angles = __value( component, FTR_TILT_XY, [0, 0] );
+        tilted = floor_angles != [0, 0] && __floor_tilt_error( component, floor_angles ) == "" &&
+                 __component_has_floor();
+
+        // Shear only Z, so the tray opening and wall positions stay fixed.
+        // A negative angle moves the low corner to the far end of that axis.
+        module OnFloor()
+        {
+            if ( tilted )
+            {
+                sx = tan( floor_angles[0] );
+                sy = tan( floor_angles[1] );
+                lift = max( 0, -sx * __compartment_size(k_x) ) +
+                       max( 0, -sy * __compartment_size(k_y) );
+                multmatrix( [[1,0,0,0], [0,1,0,0], [sx,sy,1,lift], [0,0,0,1]] )
+                    children();
+            }
+            else children();
+        }
+
+        module MakeTiltedFloor()
+        {
+            size = __cmp_auto_compartment_size( component );
+            // Clip the inclined fill and its chamfers to the original cavity.
+            intersection()
+            {
+                cube( size );
+                OnFloor()
+                    union()
+                    {
+                        translate( [0, 0, -size[2]] ) cube( size );
+                        if ( __component_chamfer() > 0 ) AddCompartmentChamfers();
+                    }
+            }
+        }
+
         module MakeComponentAdditionMask()
         {
             MakePartitions();
@@ -7125,7 +7183,9 @@ module MakeBox( box )
                         AddFillets();
                 }
 
-                if ( __component_chamfer() > 0 && __component_has_floor() && !__component_is_svg() )
+                if ( tilted )
+                    translate( [0, 0, m_component_base_height] ) MakeTiltedFloor();
+                else if ( __component_chamfer() > 0 && __component_has_floor() && !__component_is_svg() )
                 {
                     translate( [0, 0, m_component_base_height])
                         AddCompartmentChamfers();
@@ -8851,8 +8911,9 @@ module MakeBox( box )
 
             if ( __label_placement_is_center( label) )
             {
-                translate( [ __compartment_size(k_x)/2, __compartment_size(k_y)/2, z_pos] )
-                    children();
+                OnFloor()
+                    translate( [ __compartment_size(k_x)/2, __compartment_size(k_y)/2, z_pos] )
+                        children();
             }
             else if ( __label_placement_is_front( label) )
             {
