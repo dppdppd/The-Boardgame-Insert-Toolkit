@@ -450,11 +450,17 @@ e.g. `[ FTR_CUTOUT_TYPE, INTERIOR ]`
 
 #### `FTR_CUTOUT_BOTTOM_B`
 Value is expected to be a bool and determines whether the bottom of the compartment is cut out. Note that this is ignored if FTR_PEDESTAL_BASE_B is true or if FTR_SHAPE is set to FILLET.
-e.g. `[ FTR_CUTOUT_BOTTOM, true ]`
+e.g. `[ FTR_CUTOUT_BOTTOM_B, true ]`
 
 #### `FTR_CUTOUT_BOTTOM_PCT` 
 Value is expected to be an float between 0 and 100, and determines what percent of the box bottom is removed for bottom cutouts.  The default is 80. 
 e.g. `[ FTR_CUTOUT_BOTTOM_PCT, 90 ]`
+
+#### `FTR_CUTOUT_BOTTOM_PATTERN`
+
+For a rectangular compartment (`FTR_SHAPE = SQUARE`), enable `[ FTR_CUTOUT_BOTTOM_B, true ]` and add `[ FTR_CUTOUT_BOTTOM_PATTERN, [6, 2, 2, 45] ]` to cut diamond holes through the floor. Each square opening has a 6 mm side. Adjacent edges leave a 2 mm web and the outermost tips stay at least 2 mm from each compartment edge. Use 0 degrees for aligned squares or 45 degrees for diamonds. Each length must be at least 0.4 mm. Choose openings small enough to retain the contents and check the web, rim and floor strength in a test print.
+
+BIT centers a separate grid of complete openings in each compartment. This setting replaces the single opening controlled by `FTR_CUTOUT_BOTTOM_PCT`. An invalid pattern, an unsupported shape, a pedestal or too little space for one hole leaves the pattern uncut. Omit the pattern key to restore the single opening.
 
 #### `FTR_CUTOUT_CORNERS_4B`
 Value is expected to be an array of 4 bools, and determines whether finger cutouts are to be added to the compartments on the corners. The values represent [front-left, back-right, back-left, front-right ].  

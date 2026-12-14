@@ -1,6 +1,6 @@
 /*
  * The Boardgame Insert Toolkit - Library File
- * Version: 4.15.0
+ * Version: 4.16.0
  *
  * A parametric system for creating custom board game inserts and organizers
  * https://github.com/dppdppd/The-Boardgame-Insert-Toolkit
@@ -49,7 +49,7 @@
 
 
 // Version information
-VERSION = "4.15.0";
+VERSION = "4.16.0";
 COPYRIGHT_INFO = "\tThe Boardgame Insert Toolkit\n\thttps://github.com/dppdppd/The-Boardgame-Insert-Toolkit\n\n\tCopyright 2020 Ido Magal\n\tCreative Commons - Attribution - Non-Commercial - Share Alike.\n\thttps://creativecommons.org/licenses/by-nc-sa/4.0/legalcode";
 
 // Resolution settings
@@ -238,6 +238,7 @@ FTR_CUTOUT_DEPTH_PCT = "cutout_depth_percent";
 FTR_CUTOUT_WIDTH_PCT = "cutout_width_percent";
 FTR_CUTOUT_BOTTOM_B = "cutout_bottom";
 FTR_CUTOUT_BOTTOM_PCT = "cutout_bottom_percent";
+FTR_CUTOUT_BOTTOM_PATTERN = "cutout_bottom_pattern"; // [opening side, web, minimum rim] in mm plus 0 or 45 degrees
 FTR_CUTOUT_TYPE = "cutout_type";
 FTR_CUTOUT_DEPTH_MAX = "cutout_depth_max"; // Maximum absolute cutout depth in mm
 DIV_RAIL_SIZE_XYZ = "div_rail_size";    // [thickness, width, height|MAX] for box-side divider rails
@@ -1099,7 +1100,7 @@ __VALID_COMPONENT_KEYS = [
     FTR_MARGIN_FBLR,
     FTR_CUTOUT_SIDES_4B, FTR_CUTOUT_CORNERS_4B,
     FTR_CUTOUT_HEIGHT_PCT, FTR_CUTOUT_DEPTH_PCT, FTR_CUTOUT_WIDTH_PCT,
-    FTR_CUTOUT_BOTTOM_B, FTR_CUTOUT_BOTTOM_PCT, FTR_CUTOUT_TYPE,
+    FTR_CUTOUT_BOTTOM_B, FTR_CUTOUT_BOTTOM_PCT, FTR_CUTOUT_BOTTOM_PATTERN, FTR_CUTOUT_TYPE,
     FTR_CUTOUT_DEPTH_MAX,
     FTR_SHEAR, FTR_FILLET_RADIUS, FTR_PEDESTAL_BASE_B, CHAMFER_N,
     ENABLED_B, DEBUG_B, LABEL, FTR_DIVIDERS, BOX_FEATURE, FEATURE_GROUP, FEATURE_COPY, ROTATION, POSITION_XY
@@ -1255,6 +1256,7 @@ function __key_display_name( key ) =
     key == FTR_CUTOUT_WIDTH_PCT ? "FTR_CUTOUT_WIDTH_PCT" :
     key == FTR_CUTOUT_BOTTOM_B ? "FTR_CUTOUT_BOTTOM_B" :
     key == FTR_CUTOUT_BOTTOM_PCT ? "FTR_CUTOUT_BOTTOM_PCT" :
+    key == FTR_CUTOUT_BOTTOM_PATTERN ? "FTR_CUTOUT_BOTTOM_PATTERN" :
     key == FTR_CUTOUT_TYPE ? "FTR_CUTOUT_TYPE" :
     key == FTR_CUTOUT_DEPTH_MAX ? "FTR_CUTOUT_DEPTH_MAX" :
     key == FTR_DIVIDERS ? "FTR_DIVIDERS" :
@@ -1523,6 +1525,34 @@ function __component_has_bottom_cutout( comp ) =
         shape = __component_shape_name( comp )
     )
     is_bool( bottom ) && is_bool( push_base ) && bottom && !push_base && shape != FILLET;
+
+// Preserve complete openings at the edges. A rotated square spans its diagonal.
+function __bottom_pattern_valid( p ) =
+    __all_num_list( p, 4 ) && min( p[0], p[1], p[2] ) >= MIN_PRINTABLE_DETAIL_THICKNESS &&
+    ( p[3] == 0 || p[3] == 45 );
+function __bottom_pattern_span( p ) = p[0] * ( p[3] == 45 ? sqrt(2) : 1 );
+function __bottom_pattern_fits( size, p ) =
+    min( size[0], size[1] ) >= __bottom_pattern_span( p ) + 2 * p[2];
+
+// Use the lid generator's polygon vertices for negative openings. A staggered
+// lattice with alternating parity rotates both the holes and the intervening ribs.
+module MakeBottomPattern( size, p )
+{
+    diamond = p[3] == 45;
+    step = ( p[0] + p[1] ) / ( diamond ? sqrt(2) : 1 );
+    spare = [ for ( i = [0:1] ) size[i] - __bottom_pattern_span( p ) - 2 * p[2] ];
+    // Diamond rows run through the center. Square rows can have an even count.
+    n = [ for ( d = spare ) diamond ? 2 * floor( d / (2 * step) ) : floor( d / step ) ];
+    for ( x = [0:n[0]], y = [0:n[1]] )
+    {
+        i = x - n[0] / 2;
+        j = y - n[1] / 2;
+        if ( !diamond || (i+j) % 2 == 0 )
+            translate( [ size[0] / 2 + i * step, size[1] / 2 + j * step ] )
+                rotate( 45 - p[3] )
+                    polygon( __ngon_points( p[0] / sqrt(2), 0, 4 ) );
+    }
+}
 
 function __component_dividers( comp ) = __find_entry( comp, FTR_DIVIDERS, default = [] );
 function __feature_dividers_enabled( dividers ) =
@@ -2185,6 +2215,24 @@ module __ValidateComponentTypes( table, ctx )
     v_cbp = __value( table, FTR_CUTOUT_BOTTOM_PCT, default = false );
     if ( v_cbp != false && !is_num( v_cbp ) )
         __TypeMsg( FTR_CUTOUT_BOTTOM_PCT, ctx, "number (0-100)", v_cbp );
+
+    pattern = __value( table, FTR_CUTOUT_BOTTOM_PATTERN, default = undef );
+    if ( !is_undef( pattern ) )
+    {
+        size = __cmp_auto_compartment_size( table );
+        if ( !__all_num_list( pattern, 4 ) )
+            __TypeMsg( FTR_CUTOUT_BOTTOM_PATTERN, ctx, "[opening side, web, minimum rim, angle]", pattern );
+        else if ( !__bottom_pattern_valid( pattern ) )
+            __PhysicalMsg( ctx, str( "requires opening, web and rim each at least ",
+                MIN_PRINTABLE_DETAIL_THICKNESS, "mm and angle 0 or 45 degrees. Pattern skipped." ),
+                [ FTR_CUTOUT_BOTTOM_PATTERN ] );
+        else if ( !__component_has_bottom_cutout( table ) || __component_shape_name( table ) != SQUARE )
+            __PhysicalMsg( ctx, "requires a square compartment with bottom cutouts enabled and no pedestal. Pattern skipped.",
+                [ FTR_CUTOUT_BOTTOM_PATTERN, FTR_CUTOUT_BOTTOM_B, FTR_SHAPE, FTR_PEDESTAL_BASE_B ] );
+        else if ( __all_num_list( size, 3 ) && !__bottom_pattern_fits( size, pattern ) )
+            __PhysicalMsg( ctx, "cannot fit a complete opening inside the requested rim. Pattern skipped.",
+                [ FTR_CUTOUT_BOTTOM_PATTERN, FTR_COMPARTMENT_SIZE_XYZ ] );
+    }
 
     v_ct = __value( table, FTR_CUTOUT_TYPE, default = false );
     if ( v_ct != false && !__is_valid_key( v_ct, __VALID_CUTOUT_TYPES ) )
@@ -3944,6 +3992,7 @@ module __ValidateCutoutPhysical( comp, ctx, box_size, wall_thickness, lid_extern
     _has_side_cutouts = __component_has_side_cutouts( comp );
     _has_corner_cutouts = __component_has_corner_cutouts( comp );
     _has_bottom_cutout = __component_has_bottom_cutout( comp );
+    _patterned = !is_undef( __value( comp, FTR_CUTOUT_BOTTOM_PATTERN, default = undef ) );
 
     if ( _has_side_cutouts )
     {
@@ -3958,7 +4007,7 @@ module __ValidateCutoutPhysical( comp, ctx, box_size, wall_thickness, lid_extern
                 [ FTR_CUTOUT_DEPTH_MAX ] );
     }
 
-    if ( _has_bottom_cutout )
+    if ( _has_bottom_cutout && !_patterned )
         __ValidateCutoutPercentRange( comp, ctx, FTR_CUTOUT_BOTTOM_PCT, 80 );
 
     if ( __component_cutout_physical_values_ok( comp ) &&
@@ -3975,7 +4024,15 @@ module __ValidateCutoutPhysical( comp, ctx, box_size, wall_thickness, lid_extern
                 if ( _sides[ side ] )
                     __ValidateSideCutoutPhysical( comp, ctx, side, box_size, wall_thickness, lid_external_z );
 
-            if ( _has_bottom_cutout )
+            if ( _has_bottom_cutout && _patterned )
+            {
+                // The patterned extrusion spans the base wall plus any raised floor.
+                floor_z = box_size[k_z] - __cmp_auto_compartment_size( comp )[k_z];
+                if ( floor_z < MIN_PRINTABLE_DETAIL_THICKNESS )
+                    __PhysicalMsg( ctx, str( "has only ", floor_z, "mm of floor left for the pattern." ),
+                        [ FTR_CUTOUT_BOTTOM_PATTERN, FTR_COMPARTMENT_SIZE_XYZ, BOX_SIZE_XYZ ] );
+            }
+            if ( _has_bottom_cutout && !_patterned )
                 __ValidateBottomCutoutPhysical( comp, ctx, box_size, wall_thickness );
         }
     }
@@ -5725,6 +5782,7 @@ module MakeBox( box )
         m_component_cutout_type = __value( component, FTR_CUTOUT_TYPE, default = BOTH );
         m_cutout_depth_max = __value( component, FTR_CUTOUT_DEPTH_MAX, default = 0 );
         m_component_cutout_bottom = __value( component, FTR_CUTOUT_BOTTOM_B, default = false );
+        m_bottom_pattern = __value( component, FTR_CUTOUT_BOTTOM_PATTERN, default = undef );
         m_component_cutout_bottom_percent = __value( component, FTR_CUTOUT_BOTTOM_PCT, default = 80) / 100;
         m_actually_cutout_the_bottom = !__component_is_fillet() && m_component_cutout_bottom && !m_push_base;
 
@@ -7092,10 +7150,18 @@ module MakeBox( box )
                         frac = m_component_cutout_bottom_percent;
 
                         // this is the finger cutout underneath
-                        if ( m_actually_cutout_the_bottom )
+                        if ( m_actually_cutout_the_bottom && is_undef( m_bottom_pattern ) )
                             translate( [ (__compartment_size( k_x) * (1-frac))/2, (__compartment_size( k_y) * (1-frac))/2, -m_wall_thickness ])
                                 scale( v = [ frac, frac, 1 ]) // bring in the sides
                                     MakeCompartmentShape();
+
+                        // Span just the floor so the holes stop below rails and dividers.
+                        if ( m_actually_cutout_the_bottom && __component_is_square() &&
+                             __bottom_pattern_valid( m_bottom_pattern ) &&
+                             __bottom_pattern_fits( __cmp_auto_compartment_size( component ), m_bottom_pattern ) )
+                            translate( [0, 0, -m_wall_thickness - HULL_EPSILON] )
+                                linear_extrude( height = m_wall_thickness + __component_floor_height() + 2 * HULL_EPSILON )
+                                    MakeBottomPattern( __cmp_auto_compartment_size( component ), m_bottom_pattern );
 
                         // chamfer the cavity opening (top edge): flares outward by c
                         if ( __component_chamfer() > 0 && !__component_is_svg() )
