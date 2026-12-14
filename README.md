@@ -7,6 +7,8 @@ Get started by pasting this prompt into Claude Code, Codex, or your favorite AI 
 Use dppdppd BIT to create and test the following insert: a sliding-lid box that holds two decks of poker cards and one dealer button.
 ```
 
+Or [generate and render a board game insert online](https://socialistic.ai/en/skill/the-boardgame-insert-toolkit-4d0730?utm_source=github&utm_medium=readme&utm_campaign=20261204-3d-modeling-social-skills&utm_content=hyperlink) in your browser without installing OpenSCAD locally first.
+
 # What
 
 This:
