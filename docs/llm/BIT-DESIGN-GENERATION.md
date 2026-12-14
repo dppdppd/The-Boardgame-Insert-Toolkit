@@ -36,7 +36,7 @@ Use `release/lib/boardgame_insert_toolkit_lib.4.scad` only for repo tests and li
 - `BOX_SIZE_XYZ` is an exterior tray size.
 - `FTR_COMPARTMENT_SIZE_XYZ` is an interior cavity size.
 - Leave clearance around real components. Do not make a compartment exactly equal to a measured component.
-- Keep lids in the height budget. Inset lids can add height; check the README notes.
+- Keep lids in the height budget. Use `BoxAssembledHeight(tray, data)` when available or apply the README closed-height table for cap, sliding and inset lids.
 - Prefer simple rectangular trays first. Add labels, patterns, sliding lids, and complex cutouts only when they serve the storage goal.
 - Use `G_VALIDATE_KEYS_B` unless the user asks to suppress validation.
 - Do not use v3-only `HEXBOX` in v4. For hex-shaped compartments in a rectangular tray, use `FTR_SHAPE` with `HEX` or `HEX2`.

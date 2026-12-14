@@ -49,6 +49,10 @@ Validation is enabled by default. Set `[ G_VALIDATE_KEYS_B, false ]` to suppress
 - **`FTR_SHAPE_VERTICAL_B = true` does nothing without an explicit `FTR_SHAPE`.** The default `FTR_SHAPE` is `SQUARE`, and the vertical flag is ignored for square cavities. To get a round vertical cavity (e.g. for a cylindrical token stack), set `FTR_SHAPE = ROUND` and `FTR_SHAPE_VERTICAL_B = true` together. The same applies to every native polygon: select `HEX`, `HEX2`, `OCT`, `OCT2`, `TRI`, `TRI2`, `PENT`, or `PENT2` explicitly.
 - **SVG width is the measured cavity scale.** Inside the `FTR_SHAPE` SVG block, `SVG_WIDTH_MM` gives the measured piece width and `SVG_CLEARANCE_MM` expands the outline after scaling. Make `FTR_COMPARTMENT_SIZE_XYZ` large enough for both the width and the auto-scaled height.
 
+### Closed box height
+
+`BoxAssembledHeight(entry, globals = [])` takes a complete OBJECT_BOX entry and optionally the Make data array for global overrides. It returns nominal full-size millimetres, including an inset stacking rim even without a lid. See the [closed-height formulas](../../README.md#box_size_xyz) for each lid type.
+
 ### Triangle and pentagon compartments
 
 `TRI` and `PENT` have a flat lower outline edge for vertical token stacks; `TRI2` and `PENT2` have a lower vertex. Laid-down `TRI` and `TRI2` deliberately use the same pointed-bottom profile. Set `FTR_SHAPE_AXIS` to X or Y to orient laid-down storage. Vertical polygons share their side count and angle with both floor and opening chamfers; laid-down polygon chamfers are unsupported and should use `CHAMFER_N = 0`. Equal X/Y compartment dimensions preserve the complete circumscribed polygon; a smaller dimension clips the outline. The shape gallery in `tests/v4/scad/test_shape_tri_pent.scad` compares the four outlines, default and zero chamfers, and both horizontal axes. Physical token fit still requires measurements and a printed sample.

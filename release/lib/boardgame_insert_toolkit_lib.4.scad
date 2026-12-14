@@ -1,6 +1,6 @@
 /*
  * The Boardgame Insert Toolkit - Library File
- * Version: 4.13.0
+ * Version: 4.14.0
  *
  * A parametric system for creating custom board game inserts and organizers
  * https://github.com/dppdppd/The-Boardgame-Insert-Toolkit
@@ -49,7 +49,7 @@
 
 
 // Version information
-VERSION = "4.13.0";
+VERSION = "4.14.0";
 COPYRIGHT_INFO = "\tThe Boardgame Insert Toolkit\n\thttps://github.com/dppdppd/The-Boardgame-Insert-Toolkit\n\n\tCopyright 2020 Ido Magal\n\tCreative Commons - Attribution - Non-Commercial - Share Alike.\n\thttps://creativecommons.org/licenses/by-nc-sa/4.0/legalcode";
 
 // Resolution settings
@@ -783,6 +783,24 @@ function __element_dimensions_impl(lmnt, etype) = !is_list(lmnt)
         ? [__div_frame_size(lmnt)[k_x], __div_total_height(lmnt)]
         : __value(lmnt, BOX_SIZE_XYZ, default = false) != false
             ? __value(lmnt, BOX_SIZE_XYZ) : __box_auto_size(lmnt);
+
+// Nominal closed height in mm, independent of print selectors and fit-test mode.
+// Match MakeBox's wall precedence and include the standing rim on stackable trays.
+function BoxAssembledHeight( entry, globals = [] ) =
+  let(
+    box = __normalize_object_entry( entry ),
+    $g_wall_thickness = __value( globals, G_WALL_THICKNESS, default = $g_wall_thickness ),
+    wall = __value( box, BOX_WALL_THICKNESS, default = $g_wall_thickness ),
+    thickness = __value( globals, G_LID_THICKNESS, default = $g_lid_thickness ),
+    panel = thickness == false ? wall : thickness,
+    lid = __find_entry( box, BOX_LID ),
+    kind = __box_lid_type_for_cutout_validation( box ),
+    enabled = !__value( box, BOX_NO_LID_B ) && __print_group_entry_enabled( lid ),
+    rim = kind == LID_INSET && ( enabled || __value( box, BOX_STACKABLE_B ) ),
+    body = __element_dimensions( box )[ k_z ]
+  )
+  body + ( rim ? panel + __lid_wall_height_for_validation( lid, kind ) :
+           enabled ? panel : 0 );
 
 function __element_position_x( i ) =
     __element( i - 1 ) == undef ? 0 :

@@ -69,7 +69,7 @@ Supporting files for AI assistants:
 - If you post it on Thingiverse, make it a _remix_ of [BIT](https://www.thingiverse.com/thing:3405465) and I'll get notified and eventually add it to the list of game inserts.
 
 ## Pay attention to your dimensions.
-- Note that the box dimensions (BOX_SIZE_XYZ) are _exterior_ dimensions and are as such to guarantee that the box you're defining fits inside the game's cardboard box. __IMPORTANT:__ boxes with inset lids are taller by 2 * g_wall_thickness than defined.
+- Budget for the [closed height](#box_size_xyz) of every layer. `BOX_SIZE_XYZ` gives the body dimensions before lid hardware.
 - Also note that the compartment dimensions are _interior_ dimensions and are as such to guarantee that the game pieces will fit inside them.
 - This means that you'll want to make sure that those exterior and interior values don't get too close to each other or your box walls will be thin and/or nonexistant.
 - By default you'll want to leave 3mm in depth and length, and 2mm in height, when designing your inserts.
@@ -245,8 +245,16 @@ Value is expected to be one of the following:
 ## Box keys
 
 #### `BOX_SIZE_XYZ`
-Value is expected to be an array of 3 numbers, and determines the exterior dimensions of the box as width, depth, height.  
-e.g. `[ BOX_SIZE_XYZ, [ 140, 250, 80 ] ]`
+Use `[ BOX_SIZE_XYZ, [ 140, 250, 80 ] ]` for a body 140 mm wide, 250 mm deep and 80 mm high. Allow extra height for lids and rails. In the table, Z is the body height and T is `G_LID_THICKNESS`, which defaults to the box wall thickness.
+
+| Configuration | Closed height | What adds height |
+|---|---|---|
+| Lid disabled, no stacking rim | Z | Nothing |
+| Cap (default) | Z + T | The cap skirt overlaps the body |
+| Sliding | Z + T | Rails reach the full thickness even with panel clearance |
+| Inset or stackable inset rim | Z + T + `LID_HEIGHT` | The rim remains even on a stackable tray with no lid. Inset wall height defaults to 2 mm |
+
+For a 40 mm space with a 4 mm sliding lid, specify 36 mm for Z and check the compartment depth again. Use `echo(BoxAssembledHeight(tray, data));` where `tray` is the complete `[OBJECT_BOX, ...]` entry and `data` is the array passed to `Make`. This returns nominal millimetres for a single closed tray, independent of print filters and fit-test mode. Allow extra clearance for manufacturing tolerances.
 
 #### `HEXBOX_SIZE_DZ` (v3 only)
 Value is expected to be an array of 2 numbers, and determines the __interior__ dimension of the box as diameter, and the __exterior__ dimension as height. Removed in v4.  

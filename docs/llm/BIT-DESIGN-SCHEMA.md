@@ -18,7 +18,7 @@ Use the JSON Schema in `docs/llm/BIT-DESIGN-SCHEMA.json` when a tool supports sc
 
 - Facts from sources, user measurements, and assumptions must be separate.
 - Every `component_groups[].storage_dimensions_mm` value must be either user-measured, source-backed, or listed in `assumptions`.
-- `bit_design.boxes[].box_size_xyz_mm` must be exterior dimensions.
+- `bit_design.boxes[].box_size_xyz_mm` holds exterior body dimensions in mm. Check the assembled height separately against the available space, including lid and stacking hardware.
 - `bit_design.boxes[].features[].compartment_size_xyz_mm` must be interior dimensions.
 - The plan must include unresolved measurements before generating final SCAD.
 
