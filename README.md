@@ -158,6 +158,10 @@ And this is the result:
 ### Hexagonal Compartments
 For hex-shaped compartments inside a regular box, use `FTR_SHAPE = HEX` (or `HEX2`) together with `FTR_SHAPE_VERTICAL_B = true` on a `BOX_FEATURE`. The full hexagonal *box type* (`TYPE = HEXBOX`) was removed in v4 — keep using v3 (archived in `tests/v3-baseline/`) if you specifically need that.
 
+The [stepped map-tile example](release/my_designs/example_hex_tiles.scad) uses one vertical `HEX2` feature per cell. Measure a tile across opposite flats, then add clearance on both edges. This distance is the Y pitch. Divide it by `cos(30)` to get the corner-to-corner width along X. Advancing one pitch per cell makes the flats meet without a dividing wall. Setting feature chamfers to zero keeps each step square.
+
+Each entry in `cells` pairs a guide number with a stack count. The sample uses 3, 2 and 1 layers of 2 mm tiles. Engraved numbers mark floors at 2, 4 and 6 mm above the base. The 0.5 mm engraving leaves 1.5 mm of material under the deepest number. These dimensions illustrate the technique. Measure your tiles and check clearance before printing.
+
 ### Dividers
 As of v2.04, there is also the ability to create card dividers in addition to boxes. A dividers definition looks like this:
 
