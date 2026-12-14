@@ -296,6 +296,27 @@ e.g. `[ LID_TYPE, LID_SLIDING ]`
 Value is expected to be one of `FRONT`, `BACK`, `LEFT`, or `RIGHT`, and determines which side the sliding lid opens from. Defaults to `FRONT`.
 e.g. `[ LID_SLIDE_SIDE, LEFT ]`
 
+#### Sliding lid magnet pockets
+
+Set `LID_MAGNET_POSITIONS` inside `BOX_LID` to put matching pockets in the stop rail opposite the opening and in the lid's facing edge. Use a positive count for evenly spaced pairs or an increasing list of centers in millimetres. Measure from the box's minimum X edge for `FRONT` and `BACK`, or minimum Y edge for `LEFT` and `RIGHT`. Zero (the default) or an empty list turns pockets off.
+
+The following example uses two pairs of 3 × 2 mm disc magnets. The thick walls leave a 3.25 mm stop rail after beveling. An 8 mm lid leaves room below the bevel for the pockets and their covers. Set the global detent thickness to zero here because the magnets supply the retention.
+
+```openscad
+Make([
+  [G_TOLERANCE, 0.15], [G_LID_THICKNESS, 8], [G_DETENT_THICKNESS, 0],
+  [OBJECT_BOX, [BOX_SIZE_XYZ, [60, 48, 20]], [BOX_WALL_THICKNESS, 6.5],
+    [BOX_FEATURE, [CHAMFER_N, 0], [FTR_COMPARTMENT_SIZE_XYZ, [47, 35, 13.5]]],
+    [BOX_LID, [LID_TYPE, LID_SLIDING], [LID_SOLID_B, true],
+      [LID_MAGNET_POSITIONS, [15, 45]],
+      [LID_MAGNET_SIZE_DT, [3.2, 2.2]], [LID_MAGNET_COVER, 0.4]]]
+]);
+```
+
+`LID_MAGNET_SIZE_DT` gives the pocket diameter and axial depth including fit allowance, in millimetres. Its default `[3.2, 2.2]` adds 0.2 mm to each nominal dimension in this example. `LID_MAGNET_COVER` is the plastic between each disc face and the mating surface (default 0.4 mm). The closed separation between opposing pocket faces is twice this cover plus the sliding stop tolerance. Check the slicer's layer preview for adequate walls and roofs and keep labels and feature cutouts away from the pockets. With a patterned lid, leave a wide enough perimeter frame to enclose each pocket.
+
+The rectangular pockets accept discs standing on edge with their poles facing across the joint. Pause each print just before the first layer that bridges the pocket, insert the disc fully below that layer, and confirm paired poles attract before sealing. The box and lid have different roof heights. Test fit and holding force on a sample before relying on the closure.
+
 #### Printing patterned lids in multiple colors
 
 Inside `BOX_LID`, use `LID_PATTERN_PRINT_GROUP` for the main mesh, `LID_FRAME_PRINT_GROUP` for the perimeter defined by `LID_FRAME_WIDTH`, `LID_LABEL_FRAME_PRINT_GROUP` for the border around the text (or the backing of an inverted label), and `LID_STRIPE_PRINT_GROUP` for diagonal stripes inside the border. These accept a group name or list of names. Omitted groups inherit the lid’s `PRINT_GROUP`. The skirt, tabs and other structural parts stay with the lid. Use `PRINT_GROUP` inside each `LABEL` for the letters. Solid lids have no mesh, extra perimeter, border or stripes.

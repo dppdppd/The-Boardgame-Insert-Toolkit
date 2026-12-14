@@ -1,6 +1,6 @@
 /*
  * The Boardgame Insert Toolkit - Library File
- * Version: 4.16.0
+ * Version: 4.17.0
  *
  * A parametric system for creating custom board game inserts and organizers
  * https://github.com/dppdppd/The-Boardgame-Insert-Toolkit
@@ -49,7 +49,7 @@
 
 
 // Version information
-VERSION = "4.16.0";
+VERSION = "4.17.0";
 COPYRIGHT_INFO = "\tThe Boardgame Insert Toolkit\n\thttps://github.com/dppdppd/The-Boardgame-Insert-Toolkit\n\n\tCopyright 2020 Ido Magal\n\tCreative Commons - Attribution - Non-Commercial - Share Alike.\n\thttps://creativecommons.org/licenses/by-nc-sa/4.0/legalcode";
 
 // Resolution settings
@@ -199,6 +199,9 @@ LID_STRIPE_WIDTH = "lid_stripe_width";  // Width of decorative stripes on lid
 LID_STRIPE_SPACE = "lid_stripe_space";  // Space between stripes
 LID_TYPE = "lid_type";                  // Lid style: LID_CAP, LID_INSET, or LID_SLIDING
 LID_SLIDE_SIDE = "lid_slide_side";      // Side a sliding lid opens from: FRONT, BACK, LEFT, or RIGHT
+LID_MAGNET_POSITIONS = "lid_magnet_positions"; // Pair count or ordered transverse centers in mm
+LID_MAGNET_SIZE_DT = "lid_magnet_size_dt";     // [disc diameter, axial thickness] including clearance
+LID_MAGNET_COVER = "lid_magnet_cover";         // Plastic between a disc and the sliding stop face
 LID_DETENT_LOCK_ANGLE = "lid_detent_lock_angle"; // Sliding lid groove lock-side angle in degrees
 LID_FRAME_WIDTH = "lid_frame_width";    // Width of patterned lid perimeter frame
 LID_INSET_B = "lid_inset";              // Boolean: lid is inset into box
@@ -1125,6 +1128,7 @@ __VALID_COPY_KEYS = [
 __VALID_LID_KEYS = [
     each __LID_DETAIL_GROUP_KEYS,
     NAME, PRINT_GROUP, LID_FIT_UNDER_B, LID_SOLID_B, LID_HEIGHT, LID_TYPE, LID_SLIDE_SIDE,
+    LID_MAGNET_POSITIONS, LID_MAGNET_SIZE_DT, LID_MAGNET_COVER,
     LID_DETENT_LOCK_ANGLE, LID_FRAME_WIDTH, LID_INSET_B,
     LID_CUTOUT_SIDES_4B, LID_TABS_4B,
     LID_LABELS_INVERT_B, LID_SOLID_LABELS_DEPTH,
@@ -1268,6 +1272,9 @@ function __key_display_name( key ) =
     key == LID_HEIGHT ? "LID_HEIGHT" :
     key == LID_TYPE ? "LID_TYPE" :
     key == LID_SLIDE_SIDE ? "LID_SLIDE_SIDE" :
+    key == LID_MAGNET_POSITIONS ? "LID_MAGNET_POSITIONS" :
+    key == LID_MAGNET_SIZE_DT ? "LID_MAGNET_SIZE_DT" :
+    key == LID_MAGNET_COVER ? "LID_MAGNET_COVER" :
     key == LID_DETENT_LOCK_ANGLE ? "LID_DETENT_LOCK_ANGLE" :
     key == LID_FRAME_WIDTH ? "LID_FRAME_WIDTH" :
     key == LID_INSET_B ? "LID_INSET_B" :
@@ -2583,6 +2590,45 @@ function __sliding_lid_raw_size_xy_for_validation( box_size, wall_thickness, lid
         [ box_size[ k_x ] - stop_clearance, box_size[ k_y ] - 2 * side_clearance ] :
         [ box_size[ k_x ] - 2 * side_clearance, box_size[ k_y ] - stop_clearance ];
 
+// The default slot allows 0.2 mm total clearance on a nominal 3 x 2 mm disc.
+// Leave the same skin on either side of the joint and below the pocket.
+function __magnet_size( lid ) = __value( lid, LID_MAGNET_SIZE_DT, default = [3.2, 2.2] );
+function __magnet_cover( lid ) = __value( lid, LID_MAGNET_COVER, default = 0.4 );
+function __magnet_floor( lid ) = __magnet_cover( lid ) + max( 0, $g_detent_thickness );
+
+// Return ordered centers in box coordinates, or a diagnostic. Use one layout
+// for both parts so an impossible fit never leaves an unmatched pocket.
+function __magnet_layout( box_size, wall, lid, chamfer, sliding ) =
+    let( pos = __value( lid, LID_MAGNET_POSITIONS, default = 0 ),
+         size = __magnet_size( lid ), cover = __magnet_cover( lid ) )
+    pos == 0 || pos == [] || $g_fit_test_b ? [] :
+    !sliding ? "requires LID_SLIDING" :
+    !( is_num( pos ) && pos > 0 && floor( pos ) == pos || __all_numbers( pos ) ) ?
+        "expected a positive count or a list of centers in mm" :
+    !__all_num_list( size, 2 ) || min( size ) <= 0 || !is_num( cover ) || cover <= 0 ?
+        "expected positive pocket dimensions [diameter, depth] and cover" :
+    let( d = size[0], depth = size[1], n = is_list( pos ) ? len( pos ) : pos,
+         bevel = __sliding_lid_bevel_for_validation( wall ),
+         rail = __sliding_lid_rail_width_for_validation( wall ),
+         panel = __sliding_lid_raw_size_xy_for_validation( box_size, wall, lid ),
+         panel_z = __sliding_lid_panel_thickness_for_validation( wall ),
+         frame = __value( lid, LID_FRAME_WIDTH, default = wall ),
+         span = box_size[ __sliding_lid_slides_x_for_validation( lid ) ? k_y : k_x ],
+         margin = max( chamfer, __sliding_lid_rail_side_clearance_for_validation( wall ) + bevel ) + cover + d/2,
+         pitch = d + cover, spare = span - 2*margin - (n-1)*pitch )
+    rail < depth + 2*cover ? "increase wall thickness for the stop rail" :
+    panel_z < __magnet_floor( lid ) + d + cover + bevel ?
+        "increase G_LID_THICKNESS for the pocket, detent clearance and bevel" :
+    min( panel ) < depth + 2*cover + bevel ? "increase the sliding panel dimensions" :
+    !__value( lid, LID_SOLID_B ) && ( !is_num( frame ) || min( frame, min( panel )/3 ) < depth + 2*cover ) ?
+        "increase LID_FRAME_WIDTH or use a solid lid" :
+    spare < 0 ? "too many pockets for the stop span" :
+    !is_list( pos ) ? [ for ( i = [0:n-1] ) margin + i*pitch + (i+1)*spare/(n+1) ] :
+    len( [ for ( i = [0:n-1] ) if ( pos[i] < margin || pos[i] > span-margin ||
+        ( i > 0 && pos[i]-pos[i-1] < pitch ) ) i ] ) > 0 ?
+        str( "use increasing centers in [", margin, ", ", span-margin, "] at least ", pitch, " mm apart" ) :
+    pos;
+
 module __ValidateLidPhysical( element, box_size, lid, ctx, wall_thickness )
 {
     _lid_type = __box_lid_type_for_cutout_validation( element );
@@ -2596,6 +2642,11 @@ module __ValidateLidPhysical( element, box_size, lid, ctx, wall_thickness )
     _lid_surface_thickness = __lid_surface_thickness_for_validation( lid, _lid_type, wall_thickness );
     _pattern_thickness = __value( lid, LID_PATTERN_THICKNESS, default = 0.5 );
     _frame_width = __value( lid, LID_FRAME_WIDTH, default = wall_thickness );
+
+    magnets = __magnet_layout( box_size, wall_thickness, lid, __box_chamfer_for_validation( element ), _lid_sliding );
+    if ( is_string( magnets ) )
+        __PhysicalMsg( ctx, str( "omits magnet pockets: ", magnets, "." ),
+            [ LID_MAGNET_POSITIONS, LID_MAGNET_SIZE_DT, LID_MAGNET_COVER ] );
 
     if ( is_num( _lid_thickness ) && _lid_thickness <= 0 )
         __PhysicalMsg( ctx, str( "has generated lid thickness ", _lid_thickness,
@@ -5160,6 +5211,8 @@ module MakeBox( box )
                 m_sliding_lid_panel_thickness
             ] ) :
         [ m_box_size[ k_x ], m_box_size[ k_y ], m_lid_thickness + m_lid_wall_height ];
+    m_magnets = m_box_has_lid ? __magnet_layout( m_box_size, m_wall_thickness, m_lid, m_box_chamfer, m_lid_sliding ) : [];
+    m_has_magnets = is_list( m_magnets ) && len( m_magnets ) > 0;
     m_lid_size_int = m_lid_sliding ?
         m_lid_size_ext :
         [ m_box_size[ k_x ] - 2*m_lid_wall_thickness, m_box_size[ k_y ] - 2*m_lid_wall_thickness, m_lid_wall_height ];
@@ -6022,6 +6075,9 @@ module MakeBox( box )
                     else
                         MakeBoxShellWithNewLidBits();
 
+                    if ( m_has_magnets )
+                        MakeSlidingMagnetPockets( panel = false );
+
                     color([0,0,1])
                         MakeAllBoxLabels();
                 }
@@ -6274,6 +6330,32 @@ module MakeBox( box )
 
                     translate( [ 0, 0, m_box_size[ k_z ] - m_lid_tab[ k_z ] + 1 ])
                         MakeLidTabs( mod = 0, square = true ); // this needs to be wide
+            }
+        }
+
+        // Rectangular recesses admit upright discs at a print pause before
+        // the roof closes. A circular bore would narrow above its equator.
+        module MakeSlidingMagnetPockets( panel )
+        {
+            size = __magnet_size( m_lid );
+            diameter = size[0];
+            depth = size[1];
+            from_face = __magnet_cover( m_lid ) + depth/2;
+            from_edge = panel ? from_face : m_sliding_lid_rail_width - from_face;
+            extent = ( panel ? m_lid_size_ext : m_box_size )[ m_lid_slides_x ? k_x : k_y ];
+            along = m_lid_slide_side == FRONT || m_lid_slide_side == LEFT ? extent - from_edge : from_edge;
+            height = __magnet_floor( m_lid ) + diameter/2;
+            z = panel ? m_sliding_lid_panel_thickness - height :
+                m_box_size[k_z] + m_sliding_lid_fit_tolerance + height;
+
+            for ( center = m_magnets )
+            {
+                across = center - ( panel ? m_sliding_lid_rail_side_clearance : 0 );
+                x = m_lid_slides_x ? along : across;
+                y = m_lid_slides_x ? across : along;
+                // Undo PlaceLid's 180-degree Y rotation in local panel space.
+                translate( [ panel ? m_lid_size_ext[k_x] - x : x, y, z ] )
+                    cube( m_lid_slides_x ? [ depth, diameter, diameter ] : [ diameter, depth, diameter ], center = true );
             }
         }
 
@@ -7964,6 +8046,8 @@ module MakeBox( box )
                             MakeSlidingLidSurface();
                         }
 
+                        if ( m_has_magnets )
+                            MakeSlidingMagnetPockets( panel = true );
                         MakeSlidingLidDetentGroove();
                     }
                 }
