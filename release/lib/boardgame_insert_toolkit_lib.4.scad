@@ -1,6 +1,6 @@
 /*
  * The Boardgame Insert Toolkit - Library File
- * Version: 4.14.0
+ * Version: 4.15.0
  *
  * A parametric system for creating custom board game inserts and organizers
  * https://github.com/dppdppd/The-Boardgame-Insert-Toolkit
@@ -49,7 +49,7 @@
 
 
 // Version information
-VERSION = "4.14.0";
+VERSION = "4.15.0";
 COPYRIGHT_INFO = "\tThe Boardgame Insert Toolkit\n\thttps://github.com/dppdppd/The-Boardgame-Insert-Toolkit\n\n\tCopyright 2020 Ido Magal\n\tCreative Commons - Attribution - Non-Commercial - Share Alike.\n\thttps://creativecommons.org/licenses/by-nc-sa/4.0/legalcode";
 
 // Resolution settings
@@ -112,6 +112,17 @@ OBJECT_DIVIDERS = "object_dividers";
 OBJECT_SPACER = "object_spacer";
 NAME = "name";
 PRINT_GROUP = "print_group";           // Optional printable-output grouping tag
+
+// Patterned lids inherit their host group unless a surface detail opts out.
+// The perimeter frame and the border around lettering are distinct parts.
+LID_FRAME_PRINT_GROUP = "lid_frame_print_group";
+LID_PATTERN_PRINT_GROUP = "lid_pattern_print_group";
+LID_LABEL_FRAME_PRINT_GROUP = "lid_label_frame_print_group";
+LID_STRIPE_PRINT_GROUP = "lid_stripe_print_group";
+__LID_DETAIL_GROUP_KEYS = [
+    LID_FRAME_PRINT_GROUP, LID_PATTERN_PRINT_GROUP,
+    LID_LABEL_FRAME_PRINT_GROUP, LID_STRIPE_PRINT_GROUP
+];
 PRINT_GROUP_COLOR_PALETTE = [
     [0.78, 0.78, 0.72],
     [0.10, 0.42, 0.90],
@@ -585,7 +596,8 @@ function __collect_print_groups( scan, acc = [], i = 0 ) =
     let(
         item = scan[ i ],
         next_acc =
-            is_list( item ) && len( item ) >= 2 && item[ k_key ] == PRINT_GROUP ?
+            is_list( item ) && len( item ) >= 2 &&
+                ( item[ k_key ] == PRINT_GROUP || __list_contains_value( __LID_DETAIL_GROUP_KEYS, item[ k_key ] ) ) ?
                 __append_unique_print_groups( acc, __print_group_value_to_list( item[ k_value ] ) ) :
             is_list( item ) ?
                 __collect_print_groups( item, acc ) :
@@ -648,14 +660,20 @@ function __feature_children_print_group_match( container, inherited = "", refere
     __is_feature_container_entry( container[ i ] ) &&
         __feature_entry_print_group_matches( container[ i ], inherited, reference_scope, reference_root, depth ) ? true :
     __feature_children_print_group_match( container, inherited, reference_scope, reference_root, depth, i + 1 );
+function __lid_detail_group_keys( lid ) =
+    [ for ( key = __LID_DETAIL_GROUP_KEYS )
+        if ( !__print_group_value_empty( __value( lid, key, default = false ) ) ) key ];
 function __box_print_group_matches( box ) =
     !__print_group_selector_active() ? true :
     let(
         box_group = __print_group_value( box, "" ),
-        lid_group = __print_group_value( __find_entry( box, BOX_LID ), box_group )
+        lid = __find_entry( box, BOX_LID ),
+        lid_group = __print_group_value( lid, box_group )
     )
     __print_group_values_match( box_group ) ||
     __print_group_values_match( lid_group ) ||
+    len([ for ( key = __lid_detail_group_keys( lid ) )
+        if ( __print_group_values_match( __value( lid, key ) ) ) key ]) > 0 ||
     __table_labels_print_group_match( box, box_group ) ||
     __table_labels_print_group_match( __find_entry( box, BOX_LID ), lid_group ) ||
     __feature_children_print_group_match( box, box_group, box, box );
@@ -1104,6 +1122,7 @@ __VALID_COPY_KEYS = [
 
 // Lid-level valid keys (inside BOX_LID)
 __VALID_LID_KEYS = [
+    each __LID_DETAIL_GROUP_KEYS,
     NAME, PRINT_GROUP, LID_FIT_UNDER_B, LID_SOLID_B, LID_HEIGHT, LID_TYPE, LID_SLIDE_SIDE,
     LID_DETENT_LOCK_ANGLE, LID_FRAME_WIDTH, LID_INSET_B,
     LID_CUTOUT_SIDES_4B, LID_TABS_4B,
@@ -1182,6 +1201,10 @@ function __key_display_name( key ) =
     key == TYPE ? "TYPE" :
     key == NAME ? "NAME" :
     key == PRINT_GROUP ? "PRINT_GROUP" :
+    key == LID_FRAME_PRINT_GROUP ? "LID_FRAME_PRINT_GROUP" :
+    key == LID_PATTERN_PRINT_GROUP ? "LID_PATTERN_PRINT_GROUP" :
+    key == LID_LABEL_FRAME_PRINT_GROUP ? "LID_LABEL_FRAME_PRINT_GROUP" :
+    key == LID_STRIPE_PRINT_GROUP ? "LID_STRIPE_PRINT_GROUP" :
     key == ENABLED_B ? "ENABLED_B" :
     key == DEBUG_B ? "DEBUG_B" :
     key == ROTATION ? "ROTATION" :
@@ -2223,6 +2246,13 @@ module __ValidateShapeSvgTypes( table, ctx )
 // Validate value types for lid-level keys
 module __ValidateLidTypes( table, ctx )
 {
+    for ( key = __LID_DETAIL_GROUP_KEYS )
+    {
+        group = __value( table, key, default = false );
+        if ( __is_valid_key( key, table ) && !__print_group_value_valid( group ) )
+            __TypeMsg( key, ctx, "string or list of strings", group );
+    }
+
     v_pg = __value( table, PRINT_GROUP, default = false );
     if ( __is_valid_key( PRINT_GROUP, table ) && !__print_group_value_valid( v_pg ) )
         __TypeMsg( PRINT_GROUP, ctx, "string or list of strings", v_pg );
@@ -5084,7 +5114,9 @@ module MakeBox( box )
 
     function __lid_external_size( D ) = m_lid_size_ext[ D ];
 
-    m_has_solid_lid = m_lid_solid || $g_vis_actual_b;
+    // Keep the real mesh in grouped preview so a stripe-only selection is visible.
+    m_split_lid = !m_lid_solid && __print_group_selector_active() && len( __lid_detail_group_keys( m_lid ) ) > 0;
+    m_has_solid_lid = m_lid_solid || ( $g_vis_actual_b && !m_split_lid );
     m_lid_has_labels = !!__value( m_lid, LABEL, default = false );
     m_lid_solid_label_depth = __value( m_lid, LID_SOLID_LABELS_DEPTH, default = 0.5 );
 
@@ -5559,7 +5591,7 @@ module MakeBox( box )
     }
     else
     {
-        if( !m_divider_output_only && m_print_lid && m_box_has_lid && m_lid_print_group_matches )
+        if( !m_divider_output_only && m_print_lid && m_box_has_lid && ( m_lid_print_group_matches || m_split_lid ) )
         {
             PrintGroupColor( m_lid_print_group )
                 MakeLayer( layer = "layer_lid");
@@ -5604,7 +5636,7 @@ module MakeBox( box )
             MakeLayer( layer = "box_print_group_labels" );
         }
 
-        if ( m_print_lid && !m_divider_output_only && m_box_has_lid && __print_group_selector_active() )
+        if ( m_print_lid && !m_divider_output_only && m_box_has_lid && __print_group_selector_active() && !m_split_lid )
         {
             MakeLayer( layer = "lid_print_group_labels" );
         }
@@ -7582,7 +7614,133 @@ module MakeBox( box )
                         }
             }
 
+            module MakeLidStructure()
+            {
+                if ( m_lid_cap )
+                    MakeLidBase_Cap( tolerance = $g_tolerance, tolerance_detent_pos = $g_tolerance_detent_pos );
+                else if ( m_lid_inset )
+                {
+                    // main structure of lid minus center
+                    difference()
+                    {
+                        MakeLidBase_Inset( tolerance = $g_tolerance, tolerance_detent_pos = $g_tolerance_detent_pos );
+
+                        // hollow the center
+                        MoveToLidInterior()
+                            cube([  __lid_internal_size( k_x ), __lid_internal_size( k_y ),  __lid_external_size( k_z )]);
+                    }
+
+                    MakeLidTabs( mod = -$g_tolerance );
+                }
+            }
+
+            module MakeLidStripes( thickness )
+            {
+                intersection()
+                {
+                    theta = DEFAULT_STRIPE_ANGLE;
+
+                    x = __lid_external_size( k_x );
+                    y = __lid_external_size( k_y );
+
+                    x2 = y*sin(theta) + x*cos(theta);
+                    y2 = y*cos(theta) + x*sin(theta);
+
+                    translate( [x/2-x2/2, y/2-y2/2, 0])
+                        RotateAboutPoint( theta, [0,0,1], [x2/2,y2/2,0] )
+                            MakeStripedGrid( x = x2, y = y2, w = m_lid_stripe_width, dx = m_lid_stripe_space, dy = 0, depth_ratio = 0.5, thickness = thickness );
+
+                    MakeAllLidLabelFrames( offset = m_lid_label_bg_thickness, thickness = thickness );
+                }
+            }
+
+            module SelectedLidDetail( key )
+            {
+                value = __value( m_lid, key, default = false );
+                group = __print_group_value_empty( value ) ? m_lid_print_group : value;
+                if ( __print_group_values_match( group ) )
+                    PrintGroupColor( group ) children();
+            }
+
+            // Mesh and frame normally overlap, as do the stripes, border and
+            // letters. Reserve each volume even when its owner is not selected.
+            module MakeGroupedLidSurface()
+            {
+                thickness = __lid_surface_thickness();
+                bg = m_lid_label_bg_thickness;
+                border = m_lid_label_border_thickness;
+
+                difference()
+                {
+                    union()
+                    {
+                        SelectedLidDetail( LID_PATTERN_PRINT_GROUP )
+                            difference()
+                            {
+                                MakeMesh( thickness );
+                                MakePatternedLidFrame( thickness );
+                            }
+                        SelectedLidDetail( LID_FRAME_PRINT_GROUP )
+                            MakePatternedLidFrame( thickness );
+                    }
+                    if ( bg > 0 )
+                        MakeAllLidLabelFrames( offset = bg );
+                    if ( m_lid_is_inverted && bg <= 0 )
+                        MakeAllLidLabels( offset = border );
+                    MakeAllLidLabels();
+                }
+
+                if ( m_lid_has_labels )
+                {
+                    if ( bg > 0 )
+                    {
+                        SelectedLidDetail( LID_LABEL_FRAME_PRINT_GROUP )
+                            difference()
+                            {
+                                MakeAllLidLabelFrames( offset = bg );
+                                if ( !m_lid_is_inverted )
+                                    MakeAllLidLabelFrames( offset = bg - border );
+                                MakeAllLidLabels();
+                            }
+                        if ( !m_lid_is_inverted )
+                            SelectedLidDetail( LID_STRIPE_PRINT_GROUP )
+                                difference()
+                                {
+                                    intersection()
+                                    {
+                                        MakeLidStripes( thickness );
+                                        MakeAllLidLabelFrames( offset = bg - border );
+                                    }
+                                    MakeAllLidLabels();
+                                }
+                    }
+                    else if ( m_lid_is_inverted )
+                        SelectedLidDetail( LID_LABEL_FRAME_PRINT_GROUP )
+                            difference()
+                            {
+                                MakeAllLidLabels( offset = border );
+                                MakeAllLidLabels();
+                            }
+
+                    // Inverted text remains recessed unless explicitly assigned
+                    // to a group separate from the host, as for solid lids.
+                    MakeAllLidLabels( group_filter_b = true, separate_filter_b = m_lid_is_inverted && bg > 0 );
+                }
+            }
+
             module MakeLidSurface()
+            {
+                if ( m_split_lid )
+                    difference()
+                    {
+                        MakeGroupedLidSurface();
+                        MakeLidStructure();
+                    }
+                else
+                    MakeStandardLidSurface();
+            }
+
+            module MakeStandardLidSurface()
             {
                 thickness = __lid_surface_thickness();
 
@@ -7630,22 +7788,7 @@ module MakeBox( box )
                             if ( m_lid_label_bg_thickness > 0 )
                                 difference()
                                 {
-                                    intersection()
-                                    {
-                                        theta = DEFAULT_STRIPE_ANGLE;
-
-                                        x = __lid_external_size( k_x );
-                                        y = __lid_external_size( k_y );
-
-                                        x2 = y*sin(theta) + x*cos(theta);
-                                        y2 = y*cos(theta) + x*sin(theta);
-
-                                        translate( [x/2-x2/2, y/2-y2/2, 0])
-                                            RotateAboutPoint( theta, [0,0,1], [x2/2,y2/2,0] )
-                                                MakeStripedGrid( x = x2, y = y2, w = m_lid_stripe_width, dx = m_lid_stripe_space, dy = 0, depth_ratio = 0.5, thickness = thickness );
-
-                                        MakeAllLidLabelFrames( offset = m_lid_label_bg_thickness, thickness = thickness );
-                                    }
+                                    MakeLidStripes( thickness );
 
                                     if ( __print_group_selector_active() )
                                         MakeAllLidLabels( separate_filter_b = true );
@@ -7760,7 +7903,8 @@ module MakeBox( box )
                 }
                 else if ( m_lid_cap )
                 {
-                    MakeLidBase_Cap( tolerance = $g_tolerance, tolerance_detent_pos = $g_tolerance_detent_pos );
+                    if ( m_lid_print_group_matches )
+                        MakeLidStructure();
 
                     // lid surface ( pattern and labels )
                     intersection() // clip to lid extents
@@ -7774,30 +7918,8 @@ module MakeBox( box )
                 }
                 else if ( m_lid_inset )
                 {
-                    // main structure of lid minus center
-                    difference()
-                    {
-                        MakeLidBase_Inset( tolerance = $g_tolerance, tolerance_detent_pos = $g_tolerance_detent_pos );
-
-                        // hollow the center
-                        MoveToLidInterior()
-                            cube([  __lid_internal_size( k_x ), __lid_internal_size( k_y ),  __lid_external_size( k_z )]);
-                    }
-
-                    // add the flat notch tabs to the sides
-                    // difference()
-                    // {
-                    //     cube( [ __lid_external_size( k_x ), __lid_external_size( k_y ), __lid_external_size( k_z )/2 ]   );
-
-                    //     // hollow the center
-                    //     MoveToLidInterior()
-                    //         cube([  __lid_internal_size( k_x ), __lid_internal_size( k_y ),  __lid_external_size( k_z )]);
-
-                    //     MakeCorners( mod = 1 );
-                    // }
-
-                    // add tabs
-                    MakeLidTabs( mod = -$g_tolerance );
+                    if ( m_lid_print_group_matches )
+                        MakeLidStructure();
 
                     // lid surface ( pattern and labels )
                     intersection() // clip to lid extents

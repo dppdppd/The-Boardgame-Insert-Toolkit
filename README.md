@@ -296,6 +296,12 @@ e.g. `[ LID_TYPE, LID_SLIDING ]`
 Value is expected to be one of `FRONT`, `BACK`, `LEFT`, or `RIGHT`, and determines which side the sliding lid opens from. Defaults to `FRONT`.
 e.g. `[ LID_SLIDE_SIDE, LEFT ]`
 
+#### Printing patterned lids in multiple colors
+
+Inside `BOX_LID`, use `LID_PATTERN_PRINT_GROUP` for the main mesh, `LID_FRAME_PRINT_GROUP` for the perimeter defined by `LID_FRAME_WIDTH`, `LID_LABEL_FRAME_PRINT_GROUP` for the border around the text (or the backing of an inverted label), and `LID_STRIPE_PRINT_GROUP` for diagonal stripes inside the border. These accept a group name or list of names. Omitted groups inherit the lid’s `PRINT_GROUP`. The skirt, tabs and other structural parts stay with the lid. Use `PRINT_GROUP` inside each `LABEL` for the letters. Solid lids have no mesh, extra perimeter, border or stripes.
+
+For example, set `[PRINT_GROUP, "base"]` and `[LID_LABEL_FRAME_PRINT_GROUP, "accent"]` on the lid and `[PRINT_GROUP, "accent"]` inside its label to print the text and its border together. Export once with `Make(data, print_groups = "base")` and once with `Make(data, print_groups = "accent")`. Import both STLs together as parts of one object so their origins stay aligned. With no selector, BIT renders the ordinary single-material lid. See `tests/v4/scad/test_lid_detail_print_groups.scad` for five separate outputs.
+
 #### `LID_FRAME_WIDTH`
 Value is expected to be a number, and determines the perimeter frame width on patterned sliding lids. Defaults to the box wall thickness. Use 0 to omit the extra frame.
 e.g. `[ LID_FRAME_WIDTH, 4 ]`
